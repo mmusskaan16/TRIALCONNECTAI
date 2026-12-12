@@ -1,0 +1,165 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Entity Validators (aligned 1:1 with firebase-blueprint.json)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'conditionFocus', 'ageGroup',
+          'biomarkerNotes', 'locationCity', 'travelRadiusMiles', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('conditionFocus' in data) || (data.conditionFocus is string && data.conditionFocus.size() <= 200))
+        && (!('ageGroup' in data) || (data.ageGroup is string && data.ageGroup.size() <= 40))
+        && (!('biomarkerNotes' in data) || (data.biomarkerNotes is string && data.biomarkerNotes.size() <= 300))
+        && (!('locationCity' in data) || (data.locationCity is string && data.locationCity.size() <= 120))
+        && (!('travelRadiusMiles' in data) || (data.travelRadiusMiles is number && data.travelRadiusMiles >= 0 && data.travelRadiusMiles <= 25000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedTrial(data, userId) {
+      return data.keys().hasAll(['uid', 'nctId', 'title', 'condition', 'phase', 'status', 'matchScore', 'savedAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'nctId', 'title', 'condition', 'phase', 'status', 'matchScore', 'personalNote', 'savedAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.nctId is string && data.nctId.size() <= 24 && data.nctId.matches('^NCT[0-9]{4,12}$')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.condition is string && data.condition.size() >= 1 && data.condition.size() <= 160
+        && data.phase is string && data.phase.size() >= 1 && data.phase.size() <= 40
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 60
+        && data.matchScore is number && data.matchScore >= 0 && data.matchScore <= 100
+        && (!('personalNote' in data) || (data.personalNote is string && data.personalNote.size() <= 500))
+        && data.savedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.keys().hasAll(['uid', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'content', 'sources', 'createdAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.role is string && data.role in ['user', 'assistant'] && data.role.size() <= 20
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 16000
+        && (!('sources' in data) || (
+          data.sources is list && data.sources.size() <= 12 &&
+          (data.sources.size() == 0 || (
+            data.sources[0] is map &&
+            data.sources[0].keys().hasOnly(['title', 'uri']) &&
+            data.sources[0].title is string && data.sources[0].title.size() <= 200 &&
+            data.sources[0].uri is string && data.sources[0].uri.size() <= 1000
+          ))
+        ))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'topic', 'message', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'topic', 'message', 'createdAt'])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 80
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    // Private User Clinical Profile
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'conditionFocus', 'ageGroup',
+          'biomarkerNotes', 'locationCity', 'travelRadiusMiles', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Saved Trials Subcollection
+      match /savedTrials/{trialId} {
+        allow get: if isValidId(userId) && isValidId(trialId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().uid == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(trialId)
+          && isOwner(userId)
+          && isValidSavedTrial(incoming(), userId)
+          && incoming().nctId == trialId
+          && incoming().savedAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(trialId)
+          && isOwner(userId)
+          && isValidSavedTrial(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().nctId == existing().nctId
+          && incoming().savedAt == existing().savedAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['personalNote', 'matchScore', 'status', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(trialId) && isOwner(userId);
+      }
+
+      // AI Assistant Chat Messages Subcollection
+      match /chatMessages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().uid == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(messageId)
+          && isOwner(userId)
+          && isValidChatMessage(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+      }
+    }
+
+    // Contact Form Submissions (append-only, readable only by submitting owner)
+    match /contactMessages/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn() && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isValidId(messageId)
+        && isSignedIn()
+        && isValidContactMessage(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

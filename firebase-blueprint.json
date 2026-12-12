@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private clinical trial matching profile and preferences for an authenticated TrialconnectAI user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "conditionFocus": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "ageGroup": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "biomarkerNotes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "locationCity": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "travelRadiusMiles": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "SavedTrial": {
+      "title": "SavedTrial",
+      "description": "A clinical trial bookmarked by a user with personal eligibility notes.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nctId": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^NCT[0-9]{4,12}$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "condition": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "phase": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "matchScore": {
+          "type": "number"
+        },
+        "personalNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "nctId", "title", "condition", "phase", "status", "matchScore", "savedAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Persisted AI Assistant conversation message with grounded web sources.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "maxLength": 20
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 16000
+        },
+        "sources": {
+          "type": "array",
+          "description": "Up to 12 grounded citation objects { title, uri }."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "content", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Support or clinical partnership inquiry submitted via the Contact page.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "topic", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private clinical profile and matching settings owned by userId."
+    },
+    "/users/{userId}/savedTrials/{trialId}": {
+      "schema": { "$ref": "#/entities/SavedTrial" },
+      "description": "Trials bookmarked by userId."
+    },
+    "/users/{userId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "AI Assistant conversation history owned by userId."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "User inquiries submitted from the Contact page."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "TrialconnectAI",
+  "description": "TrialconnectAI connects patients and researchers with matching clinical trials using plain-language search, personalized match scoring, and a live grounded AI assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
